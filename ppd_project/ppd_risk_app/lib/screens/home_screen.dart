@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:percent_indicator/percent_indicator.dart';
 import '../services/api_service.dart';
 import '../services/local_store.dart';
 import '../theme/app_theme.dart';
@@ -36,6 +37,7 @@ class HomeScreenState extends State<HomeScreen> {
     _Tip(Icons.restaurant_rounded, AppColors.warning,
         'Simple, regular meals matter more than "perfect" ones — accept the help if it\'s offered.'),
   ];
+  static const _dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   String _name = '';
   List<ServerAssessment> _history = [];
@@ -91,30 +93,15 @@ class HomeScreenState extends State<HomeScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Hi, $_name 👋',
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.support_agent_rounded, color: AppColors.primary),
-                          tooltip: 'Help & crisis support',
-                          onPressed: () => Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => const HelpScreen())),
-                        ),
-                      ],
-                    ),
-                    Text('How are you feeling today?', style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 18),
-                    _statRow(context),
+                    _header(context),
+                    const SizedBox(height: 20),
+                    _weekStrip(context),
                     const SizedBox(height: 20),
                     _heroCard(context),
                     const SizedBox(height: 20),
-                    _latestCard(context),
+                    _moodCard(context),
+                    const SizedBox(height: 16),
+                    _statsRow(context),
                     if (_history.length > 1) ...[
                       const SizedBox(height: 20),
                       _trendCard(context),
@@ -134,44 +121,115 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _statRow(BuildContext context) {
-    final stats = [
-      ('🔥', '$_streak', 'Day streak'),
-      ('📅', '$_checkinsThisMonth', 'This month'),
-      ('📝', '${_history.length}', 'Total check-ins'),
-    ];
+  Widget _header(BuildContext context) {
     return Row(
-      children: stats.map((s) {
-        final (emoji, value, label) = s;
-        return Expanded(
-          child: Container(
-            margin: EdgeInsets.only(right: s == stats.last ? 0 : 10),
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-            ),
-            child: Column(
-              children: [
-                Text(emoji, style: const TextStyle(fontSize: 15)),
-                const SizedBox(height: 4),
-                Text(value,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 10),
-                ),
-              ],
-            ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Hi, $_name', style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 3),
+              Text('How are you feeling today?', style: Theme.of(context).textTheme.bodyMedium),
+            ],
           ),
-        );
-      }).toList(),
+        ),
+        const SizedBox(width: 12),
+        Row(
+          children: [
+            if (_streak > 0) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.local_fire_department_rounded, size: 16, color: AppColors.warning),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$_streak',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.warning),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.danger.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: IconButton(
+                icon: const Icon(Icons.support_agent_rounded, color: AppColors.danger),
+                tooltip: 'Help & crisis support',
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HelpScreen())),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _weekStrip(BuildContext context) {
+    final today = DateTime.now();
+    final days = List.generate(7, (i) => DateTime(today.year, today.month, today.day).subtract(Duration(days: 6 - i)));
+
+    ServerAssessment? entryFor(DateTime day) {
+      for (final r in _history) {
+        final t = r.timestamp;
+        if (t.year == day.year && t.month == day.month && t.day == day.day) return r;
+      }
+      return null;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: List.generate(7, (i) {
+          final day = days[i];
+          final entry = entryFor(day);
+          final isToday = day.year == today.year && day.month == today.month && day.day == today.day;
+          final color = entry != null ? AppColors.bandColor(entry.riskBand) : Theme.of(context).colorScheme.outlineVariant;
+          return Column(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: entry != null ? color.withValues(alpha: 0.18) : Colors.transparent,
+                  border: Border.all(color: color, width: entry != null ? 0 : 1.4),
+                ),
+                child: entry != null
+                    ? Icon(Icons.check_rounded, size: 16, color: color)
+                    : null,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _dayLetters[i],
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
+                  color: isToday ? AppColors.textPrimary : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
     );
   }
 
@@ -228,7 +286,7 @@ class HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _latestCard(BuildContext context) {
+  Widget _moodCard(BuildContext context) {
     if (_latest == null) {
       return Card(
         child: Padding(
@@ -254,13 +312,21 @@ class HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(18),
         child: Row(
           children: [
-            Container(
-              width: 54,
-              height: 54,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
-              child: Icon(Icons.favorite_rounded, color: color),
+            CircularPercentIndicator(
+              radius: 34,
+              lineWidth: 7,
+              percent: _latest!.riskProbability.clamp(0.0, 1.0),
+              animation: true,
+              animationDuration: 700,
+              circularStrokeCap: CircularStrokeCap.round,
+              backgroundColor: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4),
+              progressColor: color,
+              center: Text(
+                '${(_latest!.riskProbability * 100).round()}',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color),
+              ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,6 +345,46 @@ class HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _statsRow(BuildContext context) {
+    final stats = [
+      (Icons.calendar_month_rounded, '$_checkinsThisMonth', 'This month'),
+      (Icons.checklist_rounded, '${_history.length}', 'Total check-ins'),
+    ];
+    return Row(
+      children: stats.map((s) {
+        final (icon, value, label) = s;
+        return Expanded(
+          child: Container(
+            margin: EdgeInsets.only(right: s == stats.last ? 0 : 10),
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: AppColors.primary),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(value,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(fontSize: 17, fontWeight: FontWeight.w800)),
+                    Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 10.5)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 

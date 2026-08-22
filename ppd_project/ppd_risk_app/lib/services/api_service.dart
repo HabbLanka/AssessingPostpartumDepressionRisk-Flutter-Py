@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
-// Chrome/desktop demo default. On an Android emulator use 10.0.2.2 instead
-// of 127.0.0.1; on a physical device use your machine's LAN IP.
-const String kApiBaseUrl = 'http://127.0.0.1:5000';
+// Deployed Flask API (Ubuntu VPS, behind nginx on port 80, no domain/TLS
+// yet -- see the deployment guide in this conversation). Update this if the
+// server address, domain, or protocol ever changes.
+const String kApiBaseUrl = 'http://31.97.114.143';
 
 class QuestionSchema {
   final String key;

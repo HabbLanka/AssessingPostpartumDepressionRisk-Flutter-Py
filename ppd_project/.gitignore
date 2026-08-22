@@ -1,3 +1,6 @@
 .env
 __pycache__/
 *.pyc
+
+# Abandoned React Native rebuild attempt (superseded by the Flutter app)
+MotherWellRN/

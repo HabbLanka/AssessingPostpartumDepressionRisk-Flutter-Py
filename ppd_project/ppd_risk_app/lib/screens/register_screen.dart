@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
-import '../services/local_store.dart';
 import '../widgets/illustrations.dart';
-import 'main_shell.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -29,12 +27,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
     try {
       final auth = await ApiService.register(_name.text, _email.text, _password.text);
-      await LocalStore.saveSession(auth.token, auth.name, auth.email);
+      // Registration no longer signs the user in automatically -- they
+      // must log in with their new credentials, same as any returning user.
       if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainShell()),
-        (route) => false,
-      );
+      Navigator.of(context).pop(auth.email);
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
@@ -56,7 +52,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               children: [
                 Center(child: AppIllustration.register(size: 160)),
                 const SizedBox(height: 16),
-                Text('Join MotherWell', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
+                Text('Join Nurtura', style: Theme.of(context).textTheme.headlineMedium, textAlign: TextAlign.center),
                 const SizedBox(height: 6),
                 Text(
                   'Create a free account to save your check-in history',

@@ -101,9 +101,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const Text("Don't have an account?"),
                     TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const RegisterScreen()),
-                      ),
+                      onPressed: () async {
+                        final registeredEmail = await Navigator.of(context).push<String>(
+                          MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                        );
+                        if (registeredEmail == null || !context.mounted) return;
+                        _email.text = registeredEmail;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Account created — log in to continue')),
+                        );
+                      },
                       child: const Text('Register'),
                     ),
                   ],

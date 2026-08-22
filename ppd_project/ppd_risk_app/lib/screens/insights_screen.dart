@@ -83,7 +83,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                                 style: Theme.of(context).textTheme.titleMedium),
                             const SizedBox(height: 6),
                             Text(
-                              'Aggregated and anonymized across everyone using MotherWell — '
+                              'Aggregated and anonymized across everyone using Nurtura — '
                               'no individual result is identifiable here.',
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),

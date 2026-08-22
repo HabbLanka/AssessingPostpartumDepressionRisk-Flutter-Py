@@ -27,7 +27,7 @@ class _PpdRiskAppState extends State<PpdRiskApp> {
       valueListenable: themeModeNotifier,
       builder: (context, mode, _) {
         return MaterialApp(
-          title: 'MotherWell',
+          title: 'Nurtura',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),

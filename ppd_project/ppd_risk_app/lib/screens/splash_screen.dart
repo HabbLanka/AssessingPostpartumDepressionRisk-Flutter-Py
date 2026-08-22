@@ -75,7 +75,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   ),
                   const SizedBox(height: 24),
                   const Text(
-                    'MotherWell',
+                    'Nurtura',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 30,

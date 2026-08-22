@@ -6,6 +6,6 @@ void main() {
   testWidgets('Splash screen renders the app name', (WidgetTester tester) async {
     await tester.pumpWidget(const PpdRiskApp());
     await tester.pump();
-    expect(find.text('MotherWell'), findsOneWidget);
+    expect(find.text('Nurtura'), findsOneWidget);
   });
 }

@@ -206,7 +206,7 @@ class ProfileScreenState extends State<ProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('MotherWell — Research Prototype', style: Theme.of(context).textTheme.titleLarge),
+            Text('Nurtura — Research Prototype', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 10),
             Text(
               'An explainable machine learning prototype exploring self-reported low-mood '
