@@ -7,7 +7,12 @@ plugins {
 
 android {
     namespace = "com.thenujan.ppd.ppd_risk_app"
-    compileSdk = flutter.compileSdkVersion
+    // Pinned to 35 (Android 15) instead of Flutter's default (36 / Android
+    // 16, very new) -- a compileSdk newer than the installing device's own
+    // Android version can produce a manifest/resource format its installer
+    // can't parse, surfacing as a generic, detail-free "App not installed."
+    // 35 is a stable, widely-supported level that still covers minSdk 24+.
+    compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -25,7 +30,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

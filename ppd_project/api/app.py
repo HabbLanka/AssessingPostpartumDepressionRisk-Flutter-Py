@@ -45,6 +45,29 @@ with open(ROOT / "data" / "metadata.json") as f:
 AGE_MAP = METADATA["age_map"]
 SYMPTOM_MAPS = METADATA["symptom_maps"]
 
+# The model was only trained on these five age buckets, but clients now
+# collect a real age (17-90). Accept either form: a bucket label as before,
+# or any integer age, which is clamped to the nearest trained bucket
+# (research-prototype approximation -- see MotherWellRN/src/services/age.ts
+# for the identical client-side mapping).
+AGE_MIN, AGE_MAX = 17, 90
+
+
+def resolve_age(raw) -> str | None:
+    if isinstance(raw, str) and raw.strip() in AGE_MAP:
+        return raw.strip()
+    try:
+        age = int(raw)
+    except (TypeError, ValueError):
+        return None
+    best, best_dist = None, None
+    for label in AGE_MAP:
+        lo, hi = (int(part) for part in label.split("-"))
+        dist = lo - age if age < lo else age - hi if age > hi else 0
+        if best_dist is None or dist < best_dist:
+            best, best_dist = label, dist
+    return best
+
 # NOTE ON FIELD NAMES: the JSON/DB field names "risk_probability" and
 # "risk_band" are historical (kept to avoid renaming across the whole
 # Flutter app + MongoDB documents). Semantically they now hold the 0-1
@@ -77,7 +100,13 @@ def health():
 def schema():
     return jsonify(
         {
-            "age": {"label": "Age group", "options": list(AGE_MAP.keys())},
+            "age": {
+                "label": "Age",
+                "options": list(AGE_MAP.keys()),
+                "min": AGE_MIN,
+                "max": AGE_MAX,
+                "note": "Clients may send a real age between min and max; it is mapped to the nearest trained bucket.",
+            },
             "symptoms": [
                 {"key": key, "label": FACTOR_LABELS.get(key, key), "options": list(opts.keys())}
                 for key, opts in SYMPTOM_MAPS.items()
@@ -98,9 +127,18 @@ def predict():
         return jsonify({"error": "JSON body required"}), 400
 
     try:
-        encoded = {"Age": AGE_MAP[payload["Age"]]}
+        age_bracket = resolve_age(payload.get("Age"))
+        if age_bracket is None:
+            return (
+                jsonify({"error": f"Age must be one of {list(AGE_MAP)} or a whole number between {AGE_MIN} and {AGE_MAX}"}),
+                400,
+            )
+        encoded = {"Age": AGE_MAP[age_bracket]}
         for key, opts in SYMPTOM_MAPS.items():
-            encoded[key] = opts[payload[key]]
+            answer = payload.get(key)
+            if not isinstance(answer, str) or answer not in opts:
+                return jsonify({"error": f"Missing or invalid field: {key}"}), 400
+            encoded[key] = opts[answer]
     except KeyError as e:
         return jsonify({"error": f"Missing or invalid field: {e}"}), 400
 
