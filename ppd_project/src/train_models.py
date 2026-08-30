@@ -1,15 +1,15 @@
 """
-Train and compare 3 models on the corrected, non-leaky target
-("Feeling sad or Tearful", predicted from the OTHER 8 fields only).
+Train and compare 3 models on the EPDS Result target (Low/Medium/High),
+predicted from demographic, psychosocial, and obstetric risk factors --
+see src/data_prep.py for the full leakage-control and encoding rationale.
 
 For each model this script reports BOTH an untuned baseline (default
 hyperparameters) and a GridSearchCV-tuned version (search run on the
-training fold only, 5-fold CV), so the effect of tuning is itself visible
-and honestly reported -- per supervisor feedback that comparing only
-default-parameter models is not a real model comparison.
+training fold only, 5-fold CV), so the effect of tuning is itself visible.
 
-Preprocessing (StandardScaler for Logistic Regression) is placed inside an
-sklearn Pipeline so it is re-fit on each training fold during
+All preprocessing (OneHotEncoder for nominal columns; ordinal/binary/
+numeric columns pass through already-encoded from data_prep.py) is placed
+inside an sklearn Pipeline so it is re-fit on each training fold during
 cross-validation, not fit once on the whole training set beforehand.
 """
 
@@ -21,6 +21,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -33,7 +34,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import GridSearchCV, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,8 @@ with open(DATA_DIR / "metadata.json") as f:
     metadata = json.load(f)
 
 FEATURES = metadata["feature_columns"]
+NOMINAL = metadata["nominal_columns"]
+NUMERIC_ORDINAL_BINARY = [c for c in FEATURES if c not in NOMINAL]
 TARGET = metadata["target_column"]
 CLASS_NAMES = [metadata["target_meaning"][str(c)] for c in range(3)]
 
@@ -58,12 +61,18 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42, stratify=y
 )
 
+preprocessor = ColumnTransformer(
+    transformers=[("nominal", OneHotEncoder(handle_unknown="ignore"), NOMINAL)],
+    remainder="passthrough",
+)
+
 # --- Model + hyperparameter grid definitions --------------------------------
 MODEL_SPECS = {
     "logistic_regression": {
         "estimator": Pipeline(
             [
-                ("scaler", StandardScaler()),
+                ("preprocessing", preprocessor),
+                ("scaler", StandardScaler(with_mean=False)),
                 ("classifier", LogisticRegression(max_iter=2000, random_state=42)),
             ]
         ),
@@ -73,21 +82,31 @@ MODEL_SPECS = {
         },
     },
     "random_forest": {
-        "estimator": RandomForestClassifier(random_state=42),
+        "estimator": Pipeline(
+            [
+                ("preprocessing", preprocessor),
+                ("classifier", RandomForestClassifier(random_state=42)),
+            ]
+        ),
         "param_grid": {
-            "n_estimators": [100, 200, 300],
-            "max_depth": [None, 5, 10],
-            "min_samples_leaf": [1, 3, 5],
+            "classifier__n_estimators": [100, 200, 300],
+            "classifier__max_depth": [None, 5, 10],
+            "classifier__min_samples_leaf": [1, 3, 5],
         },
     },
     "xgboost": {
-        "estimator": XGBClassifier(
-            objective="multi:softprob", num_class=3, eval_metric="mlogloss", random_state=42
+        "estimator": Pipeline(
+            [
+                ("preprocessing", preprocessor),
+                ("classifier", XGBClassifier(
+                    objective="multi:softprob", num_class=3, eval_metric="mlogloss", random_state=42
+                )),
+            ]
         ),
         "param_grid": {
-            "n_estimators": [100, 200],
-            "max_depth": [3, 5],
-            "learning_rate": [0.05, 0.1, 0.2],
+            "classifier__n_estimators": [100, 200],
+            "classifier__max_depth": [3, 5],
+            "classifier__learning_rate": [0.05, 0.1, 0.2],
         },
     },
 }
@@ -158,7 +177,6 @@ with open(MODELS_DIR / "best_model.json", "w") as f:
     json.dump(
         {
             "best_model": best_model_name,
-            "uses_scaler": best_model_name == "logistic_regression",
             "selection_metric": "f1_weighted (tuned)",
             "class_names": CLASS_NAMES,
         },

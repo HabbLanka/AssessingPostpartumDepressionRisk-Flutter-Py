@@ -1,10 +1,9 @@
 {
-  "best_model": "random_forest",
-  "uses_scaler": false,
+  "best_model": "xgboost",
   "selection_metric": "f1_weighted (tuned)",
   "class_names": [
-    "No",
-    "Sometimes",
-    "Yes"
+    "Low",
+    "Medium",
+    "High"
   ]
 }

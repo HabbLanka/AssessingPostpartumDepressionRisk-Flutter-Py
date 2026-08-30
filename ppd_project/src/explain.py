@@ -1,17 +1,19 @@
 """
 SHAP explainability for the ACTUAL best model selected in train_models.py
-(previously the report explained Random Forest by default regardless of
-which model scored best -- supervisor feedback item 5. This script reads
-models/best_model.json and explains whichever model actually won).
+(the model is read from models/best_model.json so this always explains
+whichever model actually won, rather than a fixed default).
 
-Target is 3-class ("Feeling sad or Tearful": No/Sometimes/Yes). Predictions
-are summarised as a single continuous 0-1 "expected symptom severity"
-score -- the probability-weighted average of the ordinal class values
-(0=No, 1=Sometimes, 2=Yes), normalised by the max class index -- which is
-then mapped to one of 5 descriptive bands (see BAND_THRESHOLDS below).
-This is NOT a validated clinical severity scale; it is a transparent,
-author-defined presentation convenience for a continuous score, consistent
-with the project's honest reframing (see IPR_Remediation_Report.docx).
+Target is 3-class EPDS Result (Low/Medium/High), derived from the
+validated 10-item Edinburgh Postnatal Depression Scale -- see
+src/data_prep.py for the leakage-control rationale. Predictions are
+summarised as a single continuous 0-1 "expected EPDS risk level" score --
+the probability-weighted average of the ordinal class values (0=Low,
+1=Medium, 2=High), normalised by the max class index -- which is then
+mapped to one of 5 descriptive bands (see BAND_THRESHOLDS below) for
+presentation in the mobile app. This banding is a transparent,
+author-defined presentation convenience for a continuous score, layered
+on top of the validated EPDS-derived classification, not a separate
+clinical instrument in itself.
 """
 
 import json
@@ -36,10 +38,10 @@ with open(MODELS_DIR / "best_model.json") as f:
     BEST = json.load(f)
 
 FEATURES = METADATA["feature_columns"]
+NOMINAL = METADATA["nominal_columns"]
 N_CLASSES = 3
-CLASS_VALUES = np.array([0, 1, 2])  # No / Sometimes / Yes, ordinal
+CLASS_VALUES = np.array([0, 1, 2])  # Low / Medium / High, ordinal
 BEST_MODEL_NAME = BEST["best_model"]
-USES_SCALER = BEST["uses_scaler"]
 
 # --- 5-band mood scale (as specified by the project author) ----------------
 BAND_THRESHOLDS = [0.2, 0.4, 0.6, 0.8]
@@ -64,33 +66,71 @@ def severity_score(proba_3class) -> float:
     return float(np.dot(proba_3class, CLASS_VALUES) / CLASS_VALUES.max())
 
 
+def _expanded_name_to_original(name: str) -> str:
+    """ColumnTransformer prefixes expanded names with 'nominal__' (one-hot
+    columns, suffixed '_<category>') or 'remainder__' (passthrough ordinal/
+    binary/numeric columns). Collapsing back to the original column name
+    means a one-hot column's SHAP contribution is attributed to the
+    underlying survey question, not to one synthetic dummy variable."""
+    if name.startswith("remainder__"):
+        return name[len("remainder__"):]
+    if name.startswith("nominal__"):
+        rest = name[len("nominal__"):]
+        for col in NOMINAL:
+            if rest.startswith(col + "_"):
+                return col
+        return rest
+    return name
+
+
 def load_explainer():
+    # The saved model is a full sklearn Pipeline (preprocessing + scaler
+    # [if any] + classifier). SHAP needs a purely numeric matrix, so the
+    # preprocessing/scaling steps are applied once here and the classifier
+    # is explained directly on the transformed matrix -- this also lets
+    # SHAP auto-select TreeExplainer for the tree-based models (exact,
+    # millisecond-fast) instead of a slow generic explainer.
     model = joblib.load(MODELS_DIR / f"{BEST_MODEL_NAME}.joblib")
-    scaler = joblib.load(MODELS_DIR / "scaler.joblib") if USES_SCALER else None
+    pre_steps = model[:-1]
+    classifier = model.named_steps["classifier"]
+
     df = pd.read_csv(DATA_DIR / "processed_data.csv")
-    background = df[FEATURES].sample(n=min(100, len(df)), random_state=42)
-    background_for_model = scaler.transform(background) if USES_SCALER else background
-    # Passing the model object (not model.predict_proba) lets SHAP auto-select
-    # TreeExplainer for tree-based models -- exact and millisecond-fast,
-    # instead of falling back to a slow model-agnostic permutation explainer.
-    explainer = shap.Explainer(model, background_for_model, feature_names=FEATURES)
-    return model, scaler, explainer
+    background_raw = df[FEATURES].sample(n=min(100, len(df)), random_state=42)
+    background = pre_steps.transform(background_raw)
+    if hasattr(background, "toarray"):  # ColumnTransformer can return a sparse matrix
+        background = background.toarray()
+    expanded_names = [_expanded_name_to_original(n) for n in pre_steps.get_feature_names_out()]
+
+    try:
+        # TreeExplainer works directly against tree boosters (XGBoost,
+        # RandomForest) without needing shap's generic "is this callable"
+        # auto-detection, which is unreliable across some shap/xgboost
+        # version combinations when the estimator is unwrapped from a
+        # Pipeline.
+        explainer = shap.TreeExplainer(classifier, feature_names=expanded_names)
+    except Exception:
+        explainer = shap.Explainer(classifier.predict_proba, background, feature_names=expanded_names)
+    return model, pre_steps, explainer
 
 
-def explain_instance(feature_dict: dict, model=None, scaler=None, explainer=None, top_n=3):
-    """feature_dict: {feature_name: ordinal_value}. Returns the 0-1 severity
-    score, its band label, and the top contributing factors toward that
-    score as [{"feature": str, "contribution": float}, ...]."""
+def explain_instance(feature_dict: dict, model=None, pre_steps=None, explainer=None, top_n=3):
+    """feature_dict: {feature_name: raw_encoded_value}. Returns the 0-1
+    severity score, its band label, and the top contributing factors
+    toward that score as [{"feature": str, "contribution": float}, ...]."""
     if explainer is None:
-        model, scaler, explainer = load_explainer()
+        model, pre_steps, explainer = load_explainer()
 
     row = pd.DataFrame([[feature_dict[f] for f in FEATURES]], columns=FEATURES)
-    row_for_model = scaler.transform(row) if scaler is not None else row
+    for col in NOMINAL:
+        row[col] = row[col].astype(str)
 
-    proba = model.predict_proba(row_for_model)[0]
+    proba = model.predict_proba(row)[0]
     score = severity_score(proba)
 
-    sv = explainer(row_for_model)
+    row_transformed = pre_steps.transform(row)
+    if hasattr(row_transformed, "toarray"):
+        row_transformed = row_transformed.toarray()
+    sv = explainer(row_transformed)
     values = sv.values[0]  # shape (n_features, n_classes) for multiclass
     if values.ndim == 1:  # binary/regression fallback
         severity_contrib = values
@@ -100,8 +140,14 @@ def explain_instance(feature_dict: dict, model=None, scaler=None, explainer=None
         # score move" stays consistent with "what is the score."
         severity_contrib = values @ CLASS_VALUES / CLASS_VALUES.max()
 
-    contributions = list(zip(FEATURES, severity_contrib.tolist()))
-    contributions.sort(key=lambda x: abs(x[1]), reverse=True)
+    # Collapse one-hot-expanded columns back onto their original survey
+    # question (sum, since only one dummy per nominal question is non-zero
+    # for any single row anyway).
+    collapsed = {}
+    for name, val in zip(explainer.feature_names, severity_contrib.tolist()):
+        collapsed[name] = collapsed.get(name, 0.0) + val
+
+    contributions = sorted(collapsed.items(), key=lambda x: abs(x[1]), reverse=True)
     top = [{"feature": f, "contribution": round(v, 4)} for f, v in contributions[:top_n]]
 
     return {
@@ -112,36 +158,45 @@ def explain_instance(feature_dict: dict, model=None, scaler=None, explainer=None
 
 
 if __name__ == "__main__":
-    model, scaler, explainer = load_explainer()
+    model, pre_steps, explainer = load_explainer()
     df = pd.read_csv(DATA_DIR / "processed_data.csv")
-    X = df[FEATURES]
-    X_for_model = scaler.transform(X) if scaler is not None else X
+    # A generic (non-tree-native) explainer over a Pipeline is much slower
+    # than TreeSHAP, so the global summary is computed on a sample rather
+    # than the full 800 rows.
+    X_raw = df[FEATURES].sample(n=min(150, len(df)), random_state=42)
+    X = pre_steps.transform(X_raw)
+    if hasattr(X, "toarray"):
+        X = X.toarray()
+    expanded_names = explainer.feature_names
 
-    sv = explainer(X_for_model)
+    sv = explainer(X)
     values = sv.values
     if values.ndim == 3:
         severity_values = values @ CLASS_VALUES / CLASS_VALUES.max()
     else:
         severity_values = values
 
+    # Global plots use the one-hot-expanded feature names directly (common
+    # SHAP practice), rather than collapsed question names as in the
+    # per-instance explanation used by the app.
     plt.figure(figsize=(8, 6))
-    shap.summary_plot(severity_values, X, feature_names=FEATURES, show=False, plot_type="bar")
+    shap.summary_plot(severity_values, X, feature_names=expanded_names, show=False, plot_type="bar")
     plt.title(f"Global Feature Importance toward Severity Score - {BEST_MODEL_NAME}")
     plt.tight_layout()
     plt.savefig(REPORTS_DIR / "shap_global_importance.png", dpi=150)
     plt.close()
 
     plt.figure(figsize=(8, 6))
-    shap.summary_plot(severity_values, X, feature_names=FEATURES, show=False)
+    shap.summary_plot(severity_values, X, feature_names=expanded_names, show=False)
     plt.title(f"SHAP Summary (toward severity score) - {BEST_MODEL_NAME}")
     plt.tight_layout()
     plt.savefig(REPORTS_DIR / "shap_summary_beeswarm.png", dpi=150)
     plt.close()
 
-    print(f"Explained model (the ACTUAL best model, not automatically Random Forest): {BEST_MODEL_NAME}")
+    print(f"Explained model (the ACTUAL best model): {BEST_MODEL_NAME}")
     print("Saved global SHAP plots -> reports/shap_global_importance.png, reports/shap_summary_beeswarm.png")
 
-    sample = {f: int(X.iloc[0][f]) for f in FEATURES}
-    result = explain_instance(sample, model=model, scaler=scaler, explainer=explainer)
+    sample = {f: X_raw.iloc[0][f] for f in FEATURES}
+    result = explain_instance(sample, model=model, pre_steps=pre_steps, explainer=explainer)
     print("\nExample single-instance explanation:")
     print(json.dumps(result, indent=2))

@@ -3,7 +3,9 @@ Flask API for the PPD risk prototype, backed by MongoDB.
 
 Endpoints
 ---------
-GET  /schema             -> question labels + allowed answer options
+GET  /schema             -> question labels + allowed answer options, split
+                             into "profile" (set up once, rarely changes)
+                             and "checkin" (asked at each check-in)
 POST /predict             -> stateless risk prediction + SHAP explanation (no auth)
 GET  /health              -> liveness check
 
@@ -17,6 +19,19 @@ GET  /assessments         -> (Bearer token) this user's check-in history
 PATCH /assessments/<id>/note -> (Bearer token) attach/update a private note
 
 GET  /insights             -> anonymized, aggregated stats across all users (no auth)
+
+QUESTIONNAIRE DESIGN. The retrained model (see src/data_prep.py,
+src/train_models.py) predicts a validated EPDS risk band from 45
+demographic, psychosocial, and obstetric risk factors. Most of these are
+stable facts (age, education, relationship quality, pregnancy/birth
+history, abuse, prior depression history) that do not change from one
+check-in to the next, so re-asking them every time would be pointless and
+tedious. Five fields plausibly do change day to day (worry about the
+newborn, ability to relax/sleep, anger, general functioning) and are
+grouped as CHECKIN_FIELDS; every other field is a PROFILE_FIELD, answered
+once and editable later. /predict still takes a single flat payload with
+all 45 fields -- the mobile client is responsible for merging the stored
+profile with the fresh check-in answers before calling it.
 """
 
 import json
@@ -42,53 +57,115 @@ from explain import FEATURES, explain_instance, load_explainer  # noqa: E402
 with open(ROOT / "data" / "metadata.json") as f:
     METADATA = json.load(f)
 
-AGE_MAP = METADATA["age_map"]
-SYMPTOM_MAPS = METADATA["symptom_maps"]
+NUMERIC_COLUMNS = METADATA["numeric_columns"]
+NUMERIC_RANGES = METADATA["numeric_ranges"]
+ORDINAL_MAPS = METADATA["ordinal_maps"]
+BINARY_COLUMNS = set(METADATA["binary_columns"])
+BINARY_MAP = METADATA["binary_map"]  # shared value map, e.g. {"No": 0, "Yes": 1, ...} -- NOT keyed by field name
+BINARY_OPTIONS = METADATA["binary_options"]
+NOMINAL_OPTIONS = METADATA["nominal_options"]
 
-# The model was only trained on these five age buckets, but clients now
-# collect a real age (17-90). Accept either form: a bucket label as before,
-# or any integer age, which is clamped to the nearest trained bucket
-# (research-prototype approximation -- see MotherWellRN/src/services/age.ts
-# for the identical client-side mapping).
-AGE_MIN, AGE_MAX = 17, 90
-
-
-def resolve_age(raw) -> str | None:
-    if isinstance(raw, str) and raw.strip() in AGE_MAP:
-        return raw.strip()
-    try:
-        age = int(raw)
-    except (TypeError, ValueError):
-        return None
-    best, best_dist = None, None
-    for label in AGE_MAP:
-        lo, hi = (int(part) for part in label.split("-"))
-        dist = lo - age if age < lo else age - hi if age > hi else 0
-        if best_dist is None or dist < best_dist:
-            best, best_dist = label, dist
-    return best
-
-# NOTE ON FIELD NAMES: the JSON/DB field names "risk_probability" and
-# "risk_band" are historical (kept to avoid renaming across the whole
-# Flutter app + MongoDB documents). Semantically they now hold the 0-1
-# "severity_score" and one of the 5 mood bands (Happy/OK/Sad/Tearful/
-# Extreme) computed in src/explain.py -- see IPR_Remediation_Report.docx.
-FACTOR_LABELS = {
-    "Age": "Age group",
-    "Irritable towards baby & partner": "Irritability towards baby/partner",
-    "Trouble sleeping at night": "Trouble sleeping at night",
-    "Problems concentrating or making decision": "Difficulty concentrating or deciding",
-    "Overeating or loss of appetite": "Appetite changes",
-    "Feeling anxious": "Feeling anxious",
-    "Feeling of guilt": "Feelings of guilt",
-    "Problems of bonding with baby": "Difficulty bonding with baby",
-    "Suicide attempt": "Thoughts of self-harm",
+# Fields a user answers once (profile) vs. at every check-in (state-like).
+CHECKIN_FIELDS = {
+    "Worry about newborn",
+    "Relax/sleep when newborn is tended ",
+    "Relax/sleep when the newborn is asleep",
+    "Angry after latest child birth",
+    "Feeling for regular activities",
 }
+PROFILE_FIELDS = [f for f in FEATURES if f not in CHECKIN_FIELDS]
+
+# Human-readable question text + explicit type, for every one of the 45
+# fields. "type" drives how the mobile client renders the question:
+# numeric (text input), ordinal/nominal/binary (tap-one-of-N options).
+QUESTIONS = {
+    "Age": {"label": "Your age", "type": "numeric"},
+    "Residence": {"label": "Where do you currently live?", "type": "nominal"},
+    "Education Level": {"label": "Your level of education", "type": "ordinal"},
+    "Marital status": {"label": "Marital status", "type": "nominal"},
+    "Occupation before latest pregnancy": {"label": "Your occupation before this pregnancy", "type": "nominal"},
+    "Monthly income before latest pregnancy": {"label": "Your monthly income before this pregnancy", "type": "ordinal"},
+    "Occupation After Your Latest Childbirth": {"label": "Your occupation now", "type": "nominal"},
+    "Current monthly income": {"label": "Your current monthly income", "type": "ordinal"},
+    "Husband's education level": {"label": "Husband's level of education", "type": "ordinal"},
+    "Husband’s monthly income": {"label": "Husband's monthly income", "type": "ordinal"},
+    "Addiction": {"label": "Do you have any kind of addiction?", "type": "nominal"},
+    "Total children": {"label": "Number of children you have", "type": "ordinal"},
+    "Disease before pregnancy": {"label": "Any disease before this pregnancy?", "type": "nominal"},
+    "History of pregnancy loss": {"label": "History of pregnancy loss", "type": "nominal"},
+    "Family type": {"label": "Family type", "type": "nominal"},
+    "Number of household members": {"label": "Number of people in your household", "type": "ordinal"},
+    "Relationship with the in-laws": {"label": "Your relationship with your in-laws", "type": "ordinal"},
+    "Relationship with husband": {"label": "Your relationship with your husband", "type": "ordinal"},
+    "Relationship with the newborn": {"label": "Your bonding with your newborn", "type": "ordinal"},
+    "Relationship between father and newborn": {"label": "Relationship between your husband and the newborn", "type": "ordinal"},
+    "Feeling about motherhood": {"label": "How do you feel about motherhood?", "type": "ordinal"},
+    "Recieved Support": {"label": "Support you received before/after childbirth", "type": "ordinal"},
+    "Need for Support": {"label": "Do you feel you need more support?", "type": "ordinal"},
+    "Major changes or losses during pregnancy": {"label": "Any major changes or losses during this pregnancy?", "type": "binary"},
+    "Abuse": {"label": "Has anyone in your family ever treated you abusively?", "type": "nominal"},
+    "Trust and share feelings": {"label": "Can you trust and share feelings with close friends?", "type": "nominal"},
+    "Number of the latest pregnancy": {"label": "Which pregnancy is this?", "type": "numeric"},
+    "Pregnancy length": {"label": "Length of this pregnancy", "type": "ordinal"},
+    "Pregnancy plan": {"label": "Was this pregnancy planned?", "type": "binary"},
+    "Regular checkups": {"label": "Did you have regular checkups?", "type": "binary"},
+    "Fear of pregnancy": {"label": "Did you have fear about this pregnancy?", "type": "binary"},
+    "Diseases during pregnancy": {"label": "Any disease during this pregnancy?", "type": "nominal"},
+    "Age of newborn": {"label": "Age of your newborn", "type": "ordinal"},
+    "Mode of delivery": {"label": "Mode of delivery", "type": "nominal"},
+    "Gender of newborn": {"label": "Gender of your newborn", "type": "nominal"},
+    "Birth compliancy": {"label": "Any birth complications?", "type": "binary"},
+    "Breastfeed": {"label": "Do you breastfeed?", "type": "binary"},
+    "Newborn illness": {"label": "Any illness of the newborn?", "type": "binary"},
+    "Depression before pregnancy (PHQ2)": {
+        "label": "Before this pregnancy, did you often feel down, depressed, or hopeless, or have little interest or pleasure in doing things?",
+        "type": "binary",
+    },
+    "Depression during pregnancy (PHQ2)": {
+        "label": "During this pregnancy, did you often feel down, depressed, or hopeless, or have little interest or pleasure in doing things?",
+        "type": "binary",
+    },
+    "Worry about newborn": {"label": "Are you constantly worried about your newborn's health and activities?", "type": "binary"},
+    "Relax/sleep when newborn is tended ": {"label": "Can you relax or sleep when someone else is caring for the newborn?", "type": "binary"},
+    "Relax/sleep when the newborn is asleep": {"label": "Can you relax or sleep when the newborn is asleep?", "type": "binary"},
+    "Angry after latest child birth": {"label": "Have you been feeling angry or irritated and finding it hard to calm down?", "type": "binary"},
+    "Feeling for regular activities": {"label": "How do you feel about doing your regular daily activities?", "type": "nominal"},
+}
+
+# Reuse the same question labels as the SHAP "top factors" display labels,
+# so "why did I get this result" reads the same language the user answered
+# in, rather than a raw internal field name.
+FACTOR_LABELS = {key: q["label"] for key, q in QUESTIONS.items()}
+
+
+def _field_options(key: str):
+    """Real-world answer options for a field, in display order, with
+    internal sentinel categories (Unknown, used only for legacy missing
+    data) excluded -- a live user should never need to pick 'Unknown'."""
+    if key in ORDINAL_MAPS:
+        ordered = sorted(ORDINAL_MAPS[key].items(), key=lambda kv: kv[1])
+        return [label for label, value in ordered if value >= 0]
+    if key in BINARY_OPTIONS:
+        return BINARY_OPTIONS[key]
+    if key in NOMINAL_OPTIONS:
+        return [c for c in NOMINAL_OPTIONS[key] if c != "Unknown"]
+    return None
+
+
+def _schema_entry(key: str) -> dict:
+    q = QUESTIONS[key]
+    entry = {"key": key, "label": q["label"], "type": q["type"]}
+    if q["type"] == "numeric":
+        entry.update(NUMERIC_RANGES.get(key, {}))
+    else:
+        entry["options"] = _field_options(key)
+    return entry
+
 
 app = Flask(__name__)
 CORS(app)
 
-_model, _scaler, _explainer = load_explainer()
+_model, _pre_steps, _explainer = load_explainer()
 
 
 @app.get("/health")
@@ -100,17 +177,8 @@ def health():
 def schema():
     return jsonify(
         {
-            "age": {
-                "label": "Age",
-                "options": list(AGE_MAP.keys()),
-                "min": AGE_MIN,
-                "max": AGE_MAX,
-                "note": "Clients may send a real age between min and max; it is mapped to the nearest trained bucket.",
-            },
-            "symptoms": [
-                {"key": key, "label": FACTOR_LABELS.get(key, key), "options": list(opts.keys())}
-                for key, opts in SYMPTOM_MAPS.items()
-            ],
+            "profile": [_schema_entry(k) for k in PROFILE_FIELDS],
+            "checkin": [_schema_entry(k) for k in FEATURES if k in CHECKIN_FIELDS],
             "disclaimer": (
                 "This is a research prototype, not a diagnostic tool. "
                 "If you are concerned about your wellbeing or safety, please contact a "
@@ -120,29 +188,43 @@ def schema():
     )
 
 
+def _encode_field(key: str, raw):
+    """Mirror src/data_prep.py's encoding exactly: numeric passthrough,
+    ordinal/binary via their maps, nominal passed through as a raw string
+    for the model Pipeline's own OneHotEncoder step."""
+    if key in NUMERIC_COLUMNS:
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+    if key in ORDINAL_MAPS:
+        return ORDINAL_MAPS[key].get(raw)
+    if key in BINARY_COLUMNS:
+        return BINARY_MAP.get(raw)
+    if key in NOMINAL_OPTIONS:
+        return raw if isinstance(raw, str) else None
+    return None
+
+
 @app.post("/predict")
 def predict():
     payload = request.get_json(force=True)
     if not payload:
         return jsonify({"error": "JSON body required"}), 400
 
-    try:
-        age_bracket = resolve_age(payload.get("Age"))
-        if age_bracket is None:
-            return (
-                jsonify({"error": f"Age must be one of {list(AGE_MAP)} or a whole number between {AGE_MIN} and {AGE_MAX}"}),
-                400,
-            )
-        encoded = {"Age": AGE_MAP[age_bracket]}
-        for key, opts in SYMPTOM_MAPS.items():
-            answer = payload.get(key)
-            if not isinstance(answer, str) or answer not in opts:
-                return jsonify({"error": f"Missing or invalid field: {key}"}), 400
-            encoded[key] = opts[answer]
-    except KeyError as e:
-        return jsonify({"error": f"Missing or invalid field: {e}"}), 400
+    encoded = {}
+    for key in FEATURES:
+        raw = payload.get(key)
+        value = _encode_field(key, raw)
+        if value is None:
+            return jsonify({"error": f"Missing or invalid field: {key}"}), 400
+        if key in NUMERIC_COLUMNS:
+            lo, hi = NUMERIC_RANGES[key]["min"], NUMERIC_RANGES[key]["max"]
+            if not (lo <= value <= hi):
+                return jsonify({"error": f"{key} must be between {lo} and {hi}"}), 400
+        encoded[key] = value
 
-    result = explain_instance(encoded, model=_model, scaler=_scaler, explainer=_explainer, top_n=3)
+    result = explain_instance(encoded, model=_model, pre_steps=_pre_steps, explainer=_explainer, top_n=3)
     score = result["severity_score"]
 
     factors = []

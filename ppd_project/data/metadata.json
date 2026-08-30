@@ -1,81 +1,379 @@
 {
-  "n_raw_rows": 1503,
-  "n_unique_rows": 326,
-  "n_duplicate_rows_removed": 1177,
-  "age_map": {
-    "25-30": 0,
-    "30-35": 1,
-    "35-40": 2,
-    "40-45": 3,
-    "45-50": 4
-  },
-  "symptom_maps": {
-    "Irritable towards baby & partner": {
-      "No": 0,
-      "Sometimes": 1,
-      "Yes": 2
-    },
-    "Trouble sleeping at night": {
-      "No": 0,
-      "Yes": 1,
-      "Two or more days a week": 2
-    },
-    "Problems concentrating or making decision": {
-      "No": 0,
-      "Yes": 1,
-      "Often": 2
-    },
-    "Overeating or loss of appetite": {
-      "Not at all": 0,
-      "No": 0,
-      "Yes": 2
-    },
-    "Feeling anxious": {
-      "No": 0,
-      "Yes": 2
-    },
-    "Feeling of guilt": {
-      "No": 0,
-      "Maybe": 1,
-      "Yes": 2
-    },
-    "Problems of bonding with baby": {
-      "No": 0,
-      "Sometimes": 1,
-      "Yes": 2
-    },
-    "Suicide attempt": {
-      "No": 0,
-      "Not interested to say": 1,
-      "Yes": 2
-    }
-  },
+  "n_raw_rows": 800,
+  "n_unique_rows": 800,
+  "n_duplicate_rows_removed": 0,
+  "target_column": "EPDS Result",
   "target_map": {
-    "No": 0,
-    "Sometimes": 1,
-    "Yes": 2
+    "Low": 0,
+    "Medium": 1,
+    "High": 2
+  },
+  "target_meaning": {
+    "0": "Low",
+    "1": "Medium",
+    "2": "High"
   },
   "feature_columns": [
     "Age",
-    "Irritable towards baby & partner",
-    "Trouble sleeping at night",
-    "Problems concentrating or making decision",
-    "Overeating or loss of appetite",
-    "Feeling anxious",
-    "Feeling of guilt",
-    "Problems of bonding with baby",
-    "Suicide attempt"
+    "Number of the latest pregnancy",
+    "Education Level",
+    "Monthly income before latest pregnancy",
+    "Current monthly income",
+    "Husband's education level",
+    "Husband\u2019s monthly income",
+    "Total children",
+    "Number of household members",
+    "Relationship with the in-laws",
+    "Relationship with husband",
+    "Relationship with the newborn",
+    "Relationship between father and newborn",
+    "Feeling about motherhood",
+    "Recieved Support",
+    "Need for Support",
+    "Pregnancy length",
+    "Age of newborn",
+    "Major changes or losses during pregnancy",
+    "Pregnancy plan",
+    "Regular checkups",
+    "Fear of pregnancy",
+    "Birth compliancy",
+    "Breastfeed",
+    "Newborn illness",
+    "Worry about newborn",
+    "Relax/sleep when newborn is tended ",
+    "Relax/sleep when the newborn is asleep",
+    "Angry after latest child birth",
+    "Depression before pregnancy (PHQ2)",
+    "Depression during pregnancy (PHQ2)",
+    "Residence",
+    "Marital status",
+    "Occupation before latest pregnancy",
+    "Occupation After Your Latest Childbirth",
+    "Addiction",
+    "Disease before pregnancy",
+    "History of pregnancy loss",
+    "Family type",
+    "Abuse",
+    "Trust and share feelings",
+    "Diseases during pregnancy",
+    "Mode of delivery",
+    "Gender of newborn",
+    "Feeling for regular activities"
   ],
-  "target_column": "Feeling sad or Tearful",
-  "target_meaning": {
-    "0": "No",
-    "1": "Sometimes",
-    "2": "Yes"
+  "numeric_columns": [
+    "Age",
+    "Number of the latest pregnancy"
+  ],
+  "numeric_ranges": {
+    "Age": {
+      "min": 18,
+      "max": 45
+    },
+    "Number of the latest pregnancy": {
+      "min": 1,
+      "max": 7
+    }
+  },
+  "ordinal_columns": [
+    "Education Level",
+    "Monthly income before latest pregnancy",
+    "Current monthly income",
+    "Husband's education level",
+    "Husband\u2019s monthly income",
+    "Total children",
+    "Number of household members",
+    "Relationship with the in-laws",
+    "Relationship with husband",
+    "Relationship with the newborn",
+    "Relationship between father and newborn",
+    "Feeling about motherhood",
+    "Recieved Support",
+    "Need for Support",
+    "Pregnancy length",
+    "Age of newborn"
+  ],
+  "ordinal_maps": {
+    "Education Level": {
+      "Unknown": -1,
+      "Primary School": 0,
+      "High School": 1,
+      "College": 2,
+      "University": 3
+    },
+    "Husband's education level": {
+      "Unknown": -1,
+      "Primary School": 0,
+      "High School": 1,
+      "College": 2,
+      "University": 3
+    },
+    "Total children": {
+      "One": 0,
+      "Two": 1,
+      "More than two": 2
+    },
+    "Number of household members": {
+      "2 to 5": 0,
+      "6 to 8": 1,
+      "9 or more": 2
+    },
+    "Relationship with the in-laws": {
+      "Poor": 0,
+      "Bad": 1,
+      "Neutral": 2,
+      "Friendly": 3,
+      "Good": 4
+    },
+    "Relationship with husband": {
+      "Poor": 0,
+      "Bad": 1,
+      "Neutral": 2,
+      "Friendly": 3,
+      "Good": 4
+    },
+    "Relationship between father and newborn": {
+      "Bad": 0,
+      "Neutral": 1,
+      "Good": 2,
+      "Very good": 3
+    },
+    "Relationship with the newborn": {
+      "Bad": 0,
+      "Neutral": 1,
+      "Good": 2,
+      "Very good": 3
+    },
+    "Feeling about motherhood": {
+      "Sad": 0,
+      "Neutral": 1,
+      "Happy": 2
+    },
+    "Recieved Support": {
+      "Low": 0,
+      "Medium": 1,
+      "High": 2
+    },
+    "Need for Support": {
+      "Unknown": -1,
+      "Low": 0,
+      "Medium": 1,
+      "High": 2
+    },
+    "Monthly income before latest pregnancy": {
+      "No income": 0,
+      "Unknown": -1,
+      "Less than 5000": 1,
+      "5000 to 10000": 2,
+      "10000 to 20000": 3,
+      "20000 to 30000": 4,
+      "More than 30000": 5
+    },
+    "Current monthly income": {
+      "No income": 0,
+      "Unknown": -1,
+      "Less than 5000": 1,
+      "5000 to 10000": 2,
+      "10000 to 20000": 3,
+      "20000 to 30000": 4,
+      "More than 30000": 5
+    },
+    "Husband\u2019s monthly income": {
+      "No income": 0,
+      "Unknown": -1,
+      "Less than 5000": 1,
+      "5000 to 10000": 2,
+      "10000 to 20000": 3,
+      "20000 to 30000": 4,
+      "More than 30000": 5
+    },
+    "Age of newborn": {
+      "0 to 6 months": 0,
+      "6 months to 1 year": 1,
+      "1 year to 1.5 year": 2,
+      "Older than 1.5 year": 3
+    },
+    "Pregnancy length": {
+      "Less than 5 months": 0,
+      "6 months": 1,
+      "7 months": 2,
+      "8 months": 3,
+      "9 months": 4,
+      "10 months": 5
+    }
+  },
+  "binary_columns": [
+    "Major changes or losses during pregnancy",
+    "Pregnancy plan",
+    "Regular checkups",
+    "Fear of pregnancy",
+    "Birth compliancy",
+    "Breastfeed",
+    "Newborn illness",
+    "Worry about newborn",
+    "Relax/sleep when newborn is tended ",
+    "Relax/sleep when the newborn is asleep",
+    "Angry after latest child birth",
+    "Depression before pregnancy (PHQ2)",
+    "Depression during pregnancy (PHQ2)"
+  ],
+  "binary_map": {
+    "No": 0,
+    "Yes": 1,
+    "Negative": 0,
+    "Positive": 1
+  },
+  "binary_options": {
+    "Major changes or losses during pregnancy": [
+      "No",
+      "Yes"
+    ],
+    "Pregnancy plan": [
+      "No",
+      "Yes"
+    ],
+    "Regular checkups": [
+      "No",
+      "Yes"
+    ],
+    "Fear of pregnancy": [
+      "No",
+      "Yes"
+    ],
+    "Birth compliancy": [
+      "No",
+      "Yes"
+    ],
+    "Breastfeed": [
+      "No",
+      "Yes"
+    ],
+    "Newborn illness": [
+      "No",
+      "Yes"
+    ],
+    "Worry about newborn": [
+      "No",
+      "Yes"
+    ],
+    "Relax/sleep when newborn is tended ": [
+      "No",
+      "Yes"
+    ],
+    "Relax/sleep when the newborn is asleep": [
+      "No",
+      "Yes"
+    ],
+    "Angry after latest child birth": [
+      "No",
+      "Yes"
+    ],
+    "Depression before pregnancy (PHQ2)": [
+      "Negative",
+      "Positive"
+    ],
+    "Depression during pregnancy (PHQ2)": [
+      "Negative",
+      "Positive"
+    ]
+  },
+  "nominal_columns": [
+    "Residence",
+    "Marital status",
+    "Occupation before latest pregnancy",
+    "Occupation After Your Latest Childbirth",
+    "Addiction",
+    "Disease before pregnancy",
+    "History of pregnancy loss",
+    "Family type",
+    "Abuse",
+    "Trust and share feelings",
+    "Diseases during pregnancy",
+    "Mode of delivery",
+    "Gender of newborn",
+    "Feeling for regular activities"
+  ],
+  "nominal_options": {
+    "Residence": [
+      "City",
+      "Village"
+    ],
+    "Marital status": [
+      "Divorced",
+      "Married"
+    ],
+    "Occupation before latest pregnancy": [
+      "Business",
+      "Doctor",
+      "Housewife",
+      "Other",
+      "Service",
+      "Student",
+      "Teacher"
+    ],
+    "Occupation After Your Latest Childbirth": [
+      "Business",
+      "Doctor",
+      "Housewife",
+      "Other",
+      "Service",
+      "Student",
+      "Teacher"
+    ],
+    "Addiction": [
+      "Drinking",
+      "Drugs",
+      "None",
+      "Smoking"
+    ],
+    "Disease before pregnancy": [
+      "Chronic Disease",
+      "Non-Chronic Disease",
+      "None"
+    ],
+    "History of pregnancy loss": [
+      "Miscarriage",
+      "None",
+      "Still-born Delivery"
+    ],
+    "Family type": [
+      "Joint",
+      "Nuclear"
+    ],
+    "Abuse": [
+      "No",
+      "Unknown",
+      "Yes"
+    ],
+    "Trust and share feelings": [
+      "No",
+      "Unknown",
+      "Yes"
+    ],
+    "Diseases during pregnancy": [
+      "Chronic Disease",
+      "Non-Chronic Disease",
+      "None"
+    ],
+    "Mode of delivery": [
+      "Caesarean Section",
+      "Normal Delivery"
+    ],
+    "Gender of newborn": [
+      "Boy",
+      "Girl"
+    ],
+    "Feeling for regular activities": [
+      "Afraid",
+      "Tired",
+      "Unknown",
+      "Worried"
+    ]
   },
   "class_balance": {
-    "0": 110,
-    "1": 87,
-    "2": 129
+    "0": 260,
+    "1": 190,
+    "2": 350
   },
-  "leakage_note": "Target ('Feeling sad or Tearful') is excluded from the predictor set. No predictor is derived from the target, directly or indirectly, unlike the previous composite-score approach."
+  "leakage_note": "Target (EPDS Result) is derived from the 10 EPDS items and the EPDS score; none of those items, nor the PHQ-9 items/score/result, appear in the predictor set. Predictors are demographic, psychosocial, and obstetric risk factors independent of the EPDS/PHQ-9 item content.",
+  "missing_data_policy": "Skip-logic fields (Addiction, Disease before/during pregnancy, History of pregnancy loss, income fields) recoded NaN -> 'None' / 'No income'. Genuine non-response fields (Education Level, Husband's education, Need for Support, Abuse, Trust and share feelings, Feeling for regular activities) recoded NaN -> 'Unknown', an explicit category rather than a silent mode-imputation. 'Age of immediate older children' excluded due to ambiguous missingness (see src/data_prep.py, section 4c)."
 }
