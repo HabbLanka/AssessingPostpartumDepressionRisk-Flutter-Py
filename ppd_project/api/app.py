@@ -73,7 +73,55 @@ CHECKIN_FIELDS = {
     "Angry after latest child birth",
     "Feeling for regular activities",
 }
-PROFILE_FIELDS = [f for f in FEATURES if f not in CHECKIN_FIELDS]
+# Keep the profile short enough to complete while retaining the questions that
+# most directly describe the mother's circumstances and support network.
+PROFILE_FIELDS = [
+    "Age",
+    "Number of the latest pregnancy",
+    "Education Level",
+    "Total children",
+    "Number of household members",
+    "Relationship with the in-laws",
+    "Relationship with husband",
+    "Relationship with the newborn",
+    "Relationship between father and newborn",
+    "Feeling about motherhood",
+    "Recieved Support",
+    "Need for Support",
+    "Pregnancy length",
+    "Age of newborn",
+    "Pregnancy plan",
+    "Regular checkups",
+    "Fear of pregnancy",
+    "Birth compliancy",
+    "Breastfeed",
+    "Newborn illness",
+]
+
+# The model still expects all 45 features. These common answers fill the
+# profile fields removed from the questionnaire; any supplied user value wins.
+PROFILE_DEFAULTS = {
+    "Residence": "City",
+    "Marital status": "Married",
+    "Occupation before latest pregnancy": "Housewife",
+    "Monthly income before latest pregnancy": "No income",
+    "Occupation After Your Latest Childbirth": "Housewife",
+    "Current monthly income": "No income",
+    "Husband's education level": "College",
+    "Husband’s monthly income": "20000 to 30000",
+    "Addiction": "None",
+    "Disease before pregnancy": "None",
+    "History of pregnancy loss": "None",
+    "Family type": "Nuclear",
+    "Major changes or losses during pregnancy": "No",
+    "Abuse": "No",
+    "Trust and share feelings": "Yes",
+    "Diseases during pregnancy": "None",
+    "Mode of delivery": "Normal Delivery",
+    "Gender of newborn": "Boy",
+    "Depression before pregnancy (PHQ2)": "Negative",
+    "Depression during pregnancy (PHQ2)": "Negative",
+}
 
 # Human-readable question text + explicit type, for every one of the 45
 # fields. "type" drives how the mobile client renders the question:
@@ -214,7 +262,7 @@ def predict():
 
     encoded = {}
     for key in FEATURES:
-        raw = payload.get(key)
+        raw = payload.get(key, PROFILE_DEFAULTS.get(key))
         value = _encode_field(key, raw)
         if value is None:
             return jsonify({"error": f"Missing or invalid field: {key}"}), 400

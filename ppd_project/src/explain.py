@@ -9,11 +9,12 @@ src/data_prep.py for the leakage-control rationale. Predictions are
 summarised as a single continuous 0-1 "expected EPDS risk level" score --
 the probability-weighted average of the ordinal class values (0=Low,
 1=Medium, 2=High), normalised by the max class index -- which is then
-mapped to one of 5 descriptive bands (see BAND_THRESHOLDS below) for
-presentation in the mobile app. This banding is a transparent,
-author-defined presentation convenience for a continuous score, layered
-on top of the validated EPDS-derived classification, not a separate
-clinical instrument in itself.
+mapped to one of 5 risk-level bands (see BAND_THRESHOLDS below) for
+presentation in the mobile app. This banding is a transparent
+presentation convenience for a continuous score, giving finer granularity
+than the model's raw 3-class output while keeping every label a direct
+description of EPDS-based risk (Low/Medium/High), not an invented
+category, and not a separate clinical instrument in itself.
 """
 
 import json
@@ -43,14 +44,16 @@ N_CLASSES = 3
 CLASS_VALUES = np.array([0, 1, 2])  # Low / Medium / High, ordinal
 BEST_MODEL_NAME = BEST["best_model"]
 
-# --- 5-band mood scale (as specified by the project author) ----------------
+# --- 5-level risk scale, grounded in the real EPDS Low/Medium/High target --
+# (adds display granularity to the continuous score without inventing
+# categories that aren't in the underlying data)
 BAND_THRESHOLDS = [0.2, 0.4, 0.6, 0.8]
 BAND_LABELS = [
-    "Happy",
-    "OK",
-    "Sad",
-    "Tearful",
-    "Extreme - consult immediately",
+    "Low",
+    "Low-Medium",
+    "Medium",
+    "Medium-High",
+    "High - consult immediately",
 ]
 
 
